@@ -42,6 +42,7 @@ impl Render for Hello {
         window: &mut gpui::Window,
         cx: &mut gpui::prelude::Context<Self>,
     ) -> impl gpui::prelude::IntoElement {
+        // 注意：GNOME Wayland 不支持默认服务端窗口装饰（SSD），GPUI 会回退到客户端自绘（CSD）且表面默认透明。只会看到悬浮文字，macOS / Windows / X11 / KDE Wayland 下默认有系统窗口框。
         div() // 类 tailwind 直接描述样式
             .size_full()
             .flex()
