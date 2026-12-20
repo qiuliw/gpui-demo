@@ -1,11 +1,8 @@
-use std::ops::Bound;
-
 use gpui::{
-    App, AppContext, Bounds, ParentElement, Render, Styled, WindowBounds, WindowOptions, div, px,
-    size, white,
+    App, AppContext, Bounds, InteractiveElement, ParentElement, Render, StatefulInteractiveElement,
+    Styled, WindowBounds, WindowOptions, black, div, px, rgb, size, white,
 };
 use gpui_platform::application;
-use gpui_util::TryFutureExt;
 
 fn main() {
     // 启动 GPUI 应用，传入应用上下文 cx
@@ -25,30 +22,53 @@ fn main() {
 
         // 打开窗口
         cx.open_window(
-            options,                   // 窗口选项
-            |_, cx| cx.new(|_| Hello), // 组件创建闭包
+            options,                                  // 窗口选项
+            |_, cx| cx.new(|_| Counter { count: 0 }), // 组件创建闭包
         )
         .detach();
     });
 }
 
-// 定义一个组件
-pub struct Hello;
+// 面板布局
+fn panel() -> gpui::Div {
+    div()
+        .flex() //启用 Flex 布局。
+        .flex_col() // 纵向排列子元素。
+        .items_center() // 水平居中
+        .justify_center() // 垂直居中
+        .size_full() // 布满父元素
+        .bg(white())
+}
 
-// 组件渲染器
-impl Render for Hello {
+pub struct Counter {
+    pub count: u32,
+}
+
+impl Render for Counter {
     fn render(
         &mut self,
         window: &mut gpui::Window,
         cx: &mut gpui::prelude::Context<Self>,
     ) -> impl gpui::prelude::IntoElement {
-        // 注意：GNOME Wayland 不支持默认服务端窗口装饰（SSD），GPUI 会回退到客户端自绘（CSD）且表面默认透明。只会看到悬浮文字，macOS / Windows / X11 / KDE Wayland 下默认有系统窗口框。
-        div() // 类 tailwind 直接描述样式
-            .size_full()
-            .flex()
-            .text_color(white())
-            .items_center()
-            .justify_center()
-            .child("Hello, GPUI!")
+        panel()
+            // 内部子元素
+            .child(format!("Count: {}", self.count))
+            .child(
+                div()
+                    .id("btn")
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(0x89b4fa))
+                    .child("+1")
+                    .on_click(
+                        // 关联的事件监听器
+                        cx.listener(|this, _, _, cx| {
+                            // 修改组件状态，计数加一
+                            this.count += 1;
+                            // 通知 GPUI 状态已变化，触发组件重新渲染
+                            cx.notify();
+                        }),
+                    ),
+            )
     }
 }
