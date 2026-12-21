@@ -1,106 +1,69 @@
+use std::time::Duration;
+
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, EventEmitter, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowOptions,
-    div, px, rgb, size, white,
+    Animation, AnimationExt, App, AppContext, Bounds, Context, IntoElement, ParentElement, Render,
+    Styled, Window, WindowBounds, WindowOptions, bounce, div, ease_in_out, px, rgb, size, white,
 };
 use gpui_platform::application;
-
-/// 颜色选中事件，携带选中的 RGB 颜色值
-pub struct ColorPicked(pub u32);
-
-/// 颜色选择器组件
-pub struct Picker;
-
-// 声明 Picker 可以发出 ColorPicked 事件
-impl EventEmitter<ColorPicked> for Picker {}
-
-impl Render for Picker {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .gap_4()
-            .children([0xf38ba8u32, 0xa6e3a1, 0xf9e2af].map(|color| {
-                div()
-                    .id(color as usize) // 有状态交互元素（on_click）需要唯一 ID
-                    .size_16()
-                    .rounded_lg()
-                    .bg(rgb(color))
-                    .cursor_pointer()
-                    // 点击色块时向订阅者发射 ColorPicked 事件
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(ColorPicked(color))))
-            }))
-    }
-}
-
-/// 颜色预览组件
-pub struct Preview {
-    pub color: u32,
-}
-
-impl Preview {
-    pub fn new(picker: &Entity<Picker>, cx: &mut Context<Self>) -> Self {
-        // 订阅 Picker 发出的 ColorPicked 事件，收到后更新颜色并触发重新渲染
-        cx.subscribe(picker, |this, _, event: &ColorPicked, cx| {
-            this.color = event.0;
-            cx.notify();
-        })
-        .detach(); // 订阅脱离实体，交由 GPUI 持有保活，否则 Preview 自己加句柄字段持有保活
-
-        Self { color: 0x89b4fa }
-    }
-}
-
-impl Render for Preview {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_2()
-            .child(div().w(px(160.)).h(px(80.)).rounded_lg().bg(rgb(self.color)))
-            .child(format!("#{:06x}", self.color))
-    }
-}
-
-/// 根视图：组合 Picker 和 Preview 两个子实体
-pub struct Root {
-    picker: Entity<Picker>,
-    preview: Entity<Preview>,
-}
-
-impl Render for Root {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap_6()
-            .size_full()
-            .bg(white())
-            .child(self.preview.clone())
-            .child(self.picker.clone())
-    }
-}
 
 fn main() {
     // 启动 GPUI 应用，传入应用上下文 cx
     application().run(|cx: &mut App| {
         // 窗口位置：居中
-        let bounds = Bounds::centered(None, size(px(500.), px(300.)), cx);
+        let bounds = Bounds::centered(
+            None,
+            size(px(800.), px(240.)), // 大小
+            cx,
+        );
 
         // 窗口选项
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
+            window_bounds: Some(WindowBounds::Windowed(bounds)), // 窗口位置
+            ..Default::default()                                 // 窗口模式
         };
 
-        // 打开窗口并创建根视图及其子组件（gpui 0.3 中 open_window 返回 Task，需调用 detach）
-        cx.open_window(options, |_, cx| {
-            let picker = cx.new(|_| Picker);
-            let preview = cx.new(|cx| Preview::new(&picker, cx));
-            cx.new(|_| Root { picker, preview })
-        })
-        .detach(); // 分离到 GPUI 后台执行
+        // 打开窗口
+        cx.open_window(
+            options,                  // 窗口选项
+            |_, cx| cx.new(|_| Root), // 组件创建闭包
+        )
+        .detach();
     });
+}
+
+struct Root;
+
+impl Render for Root {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex() // 启用 Flex 布局
+            .items_center() // 垂直居中
+            .size_full() // 布满父元素
+            .p_6()
+            .bg(white())
+            .child(
+                div()
+                    .size(px(80.)) // 80.0 浮点数简写
+                    .rounded_full() // 圆
+                    .bg(rgb(0xf38ba8))
+                    // 动画
+                    .with_animation(
+                        "bounce", // 动画 ID
+                        Animation::new(Duration::from_secs(2)) // 动画周期为 2 秒
+                            .repeat() // 循环播放
+                            .with_animation(
+                                "bounce", // 动画 ID
+                                Animation::new(Duration::from_secs(2)) // 动画周期为 2 秒
+                                    .repeat() // 循环播放
+                                    .with_easing(bounce(ease_in_out)), // 往返缓动效果
+                                |ball, delta| {
+                                    // ball: 被施加动画的元素
+                                    // delta: 进度插值 (0.0 ~ 1.0)
+                                    // 不是直接移动元素，而是用布局来移动它
+                                    ball.ml(px(600.) * delta) // 根据动画进度调整左外边距
+                                },
+                            )
+                    ),
+            )
+    }
 }
